@@ -466,6 +466,13 @@ describe("NgbCustomFilterableDropdownComponent", () => {
         );
       });
 
+      it("should still select only one item on Shift+click", () => {
+        component.onItemSelect(toItem("foo"));
+        component.onItemSelect(toItem("baz"), true);
+
+        expect(component.getSelectionValue()).toEqual("baz");
+      });
+
       it("should not emit selectionChanged when clicking already-selected item", async () => {
         const item = items[0];
         fixture.componentRef.setInput("selection", item);
@@ -486,6 +493,60 @@ describe("NgbCustomFilterableDropdownComponent", () => {
           NgbFilterableDropdownSelectionMode.MultiSelectWithSelectAllSelectNone
         );
         await fixture.whenStable();
+      });
+
+      it("should select the whole range on Shift+click and emit once", async () => {
+        component.dropdown.open();
+        await fixture.whenStable();
+        const buttons = fixture.nativeElement.querySelectorAll(".virtual-scroll-item button");
+        buttons[0].click();
+        const changed = spyOn(component.selectionChanged, "next");
+
+        buttons[2].dispatchEvent(new MouseEvent("click", { shiftKey: true, bubbles: true }));
+
+        expect(changed).toHaveBeenCalledOnceWith({ selection: items });
+        expect(component.nextToggleState()).toBe(component.DESELECT);
+      });
+
+      it("should select a reversed range of matching items and preserve other selections", async () => {
+        fixture.componentRef.setInput("items", ["a1", "hidden", { value: "a2" }, "a3", "other"]);
+        fixture.componentRef.setInput("selection", ["other"]);
+        component.searchInput.setValue("a");
+        await fixture.whenStable();
+
+        component.onItemSelect(toItem("a3"));
+        component.onItemSelect(toItem("a1"), true);
+
+        expect(component.getSelectionValue()).toEqual(["other", "a3", "a1", "a2"]);
+      });
+
+      it("should fall back to a normal click if the search hides the anchor", () => {
+        component.onItemSelect(toItem("foo"));
+        component.searchInput.setValue("ba");
+        component.onItemSelect(toItem("baz"), true);
+
+        expect(component.getSelectionValue()).toEqual(["foo", "baz"]);
+      });
+
+      it("should start a new range after clearing the selection", () => {
+        component.onItemSelect(toItem("foo"));
+        component.onSelectNone();
+        component.onItemSelect(toItem("baz"), true);
+        expect(component.getSelectionValue()).toEqual(["baz"]);
+
+        component.onItemSelect(toItem("foo"), true);
+        expect(component.getSelectionValue()).toEqual(["baz", "foo", "bar"]);
+      });
+
+      it("should not emit again for an already selected range", () => {
+        component.onItemSelect(toItem("foo"));
+        component.onItemSelect(toItem("baz"), true);
+        const changed = spyOn(component.selectionChanged, "next");
+
+        component.onItemSelect(toItem("bar"), true);
+
+        expect(changed).not.toHaveBeenCalled();
+        expect(component.getSelectionValue()).toEqual(items);
       });
 
       it("should add item to selected items if not selected", async () => {
