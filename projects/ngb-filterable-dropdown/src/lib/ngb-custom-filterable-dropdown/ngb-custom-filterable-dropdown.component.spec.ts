@@ -449,6 +449,12 @@ describe("NgbCustomFilterableDropdownComponent", () => {
         expect(component.getSelectionValue()).toEqual(item);
       });
 
+      it("should ignore Shift in single-select mode", () => {
+        component.onItemSelect(toItem("foo"));
+        component.onItemSelect(toItem("baz"), true);
+        expect(component.getSelectionValue()).toBe("baz");
+      });
+
       it("should emit selected item as a string", async () => {
         const resultPromise = firstValueFrom(component.selectionChanged);
         const item = "🎃";
@@ -486,6 +492,45 @@ describe("NgbCustomFilterableDropdownComponent", () => {
           NgbFilterableDropdownSelectionMode.MultiSelectWithSelectAllSelectNone
         );
         await fixture.whenStable();
+      });
+
+      it("should select the inclusive range with one Shift+click event", async () => {
+        component.dropdown.open();
+        await fixture.whenStable();
+        const buttons = fixture.nativeElement.querySelectorAll(".virtual-scroll-item button");
+        buttons[0].click();
+        const changed = spyOn(component.selectionChanged, "next");
+
+        buttons[2].dispatchEvent(new MouseEvent("click", { shiftKey: true }));
+
+        expect(changed).toHaveBeenCalledOnceWith({ selection: items });
+      });
+
+      it("should add a reverse range using only filtered items", async () => {
+        fixture.componentRef.setInput("items", ["old", "a1", "other", toItem("a2"), "a3"]);
+        await fixture.whenStable();
+        component.onItemSelect(toItem("old"));
+        component.onItemSelect(toItem("a3"));
+        component.searchInput.setValue("a");
+
+        component.onItemSelect(toItem("a1"), true);
+
+        expect(component.getSelectionValue()).toEqual(["old", "a3", "a1", "a2"]);
+      });
+
+      it("should treat Shift+click as a normal click if the anchor is filtered out", () => {
+        component.onItemSelect(toItem("foo"));
+        component.searchInput.setValue("ba");
+        component.onItemSelect(toItem("baz"), true);
+        expect(component.getSelectionValue()).toEqual(["foo", "baz"]);
+      });
+
+      it("should not emit a change for an already selected range", () => {
+        component.onItemSelect(toItem("foo"));
+        component.onItemSelect(toItem("baz"), true);
+        const changed = spyOn(component.selectionChanged, "next");
+        component.onItemSelect(toItem("bar"), true);
+        expect(changed).not.toHaveBeenCalled();
       });
 
       it("should add item to selected items if not selected", async () => {
