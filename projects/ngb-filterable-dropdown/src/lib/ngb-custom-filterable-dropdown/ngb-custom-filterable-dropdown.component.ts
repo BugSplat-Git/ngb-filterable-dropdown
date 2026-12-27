@@ -429,7 +429,6 @@ export class NgbCustomFilterableDropdownComponent {
   }
 
   onSelectMultiple(): void {
-    this.rangeAnchor = undefined;
     this.selectMultiple();
     this.selectionChanged.next({ selection: this.getSelectionValue() });
   }
@@ -467,6 +466,7 @@ export class NgbCustomFilterableDropdownComponent {
   }
 
   private selectMultiple(): void {
+    this.rangeAnchor = undefined;
     const currentSelected = new Set(this._selectedSet());
     this.filteredItems().forEach((item) => {
       if (!currentSelected.has(item.value)) {

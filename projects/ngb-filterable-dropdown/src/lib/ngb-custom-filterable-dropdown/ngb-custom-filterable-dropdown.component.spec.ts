@@ -269,6 +269,20 @@ describe("NgbCustomFilterableDropdownComponent", () => {
           expect(result.selection).toEqual(items);
         });
 
+        it("should clear the Shift+click anchor when Enter selects filtered items", async () => {
+          fixture.componentRef.setInput("autoClose", false);
+          fixture.componentRef.setInput("items", ["a", "b", "c", "d", "e"]);
+          await fixture.whenStable();
+
+          component.onItemSelect(toItem("a"));
+          component.searchInput.setValue("c");
+          component.onEnterKeyPressed();
+          component.searchInput.setValue("");
+          component.onItemSelect(toItem("e"), true);
+
+          expect(component.getSelectionValue()).toEqual(["a", "c", "e"]);
+        });
+
         it("should not emit selectionChanged if all items are already selected", async () => {
           // Pre-select all items (which onEnterKeyPressed will try to select)
           fixture.componentRef.setInput("selection", items);
