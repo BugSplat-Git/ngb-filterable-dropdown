@@ -109,6 +109,7 @@ export class NgbCustomFilterableDropdownComponent {
 
   private _createdItems = signal<Array<DropdownItem>>([]);
   private _selectedSet = signal<Set<string>>(new Set());
+  private rangeAnchor?: string;
 
   // Computed signal that combines input items with created items
   private _allItems = computed(() => {
@@ -359,14 +360,36 @@ export class NgbCustomFilterableDropdownComponent {
     }
   }
 
-  onItemSelect(item: DropdownItem): void {
+  private getSelectionRange(value: string): DropdownItem[] {
+    if (this.rangeAnchor === undefined || !this._selectedSet().has(this.rangeAnchor)) {
+      return [];
+    }
+
+    const items = this.filteredItems();
+    const start = items.findIndex(item => item.value === this.rangeAnchor);
+    const end = items.findIndex(item => item.value === value);
+    if (start === -1 || end === -1) {
+      return [];
+    }
+    return items.slice(Math.min(start, end), Math.max(start, end) + 1);
+  }
+
+  onItemSelect(item: DropdownItem, shiftKey = false): void {
     const itemValue = item.value;
     if (this._allowMultiSelect()) {
       const currentSet = new Set(this._selectedSet());
-      if (currentSet.has(itemValue)) {
+      const range = shiftKey ? this.getSelectionRange(itemValue) : [];
+      if (range.length) {
+        range.forEach(item => currentSet.add(item.value));
+        if (currentSet.size === this._selectedSet().size) {
+          return;
+        }
+      } else if (currentSet.has(itemValue)) {
         currentSet.delete(itemValue);
+        this.rangeAnchor = undefined;
       } else {
         currentSet.add(itemValue);
+        this.rangeAnchor = itemValue;
       }
       this._selectedSet.set(currentSet);
 
@@ -391,6 +414,7 @@ export class NgbCustomFilterableDropdownComponent {
         this.viewport?.checkViewportSize();
       });
     } else {
+      this.rangeAnchor = undefined;
       this.resetFilterInput();
     }
 
@@ -398,6 +422,7 @@ export class NgbCustomFilterableDropdownComponent {
   }
 
   onSelectAll(): void {
+    this.rangeAnchor = undefined;
     this.nextToggleState.set(this.DESELECT);
     this._selectedSet.set(new Set(this._allItems().map(item => item.value)));
     this.selectionChanged.next({ selection: this.getSelectionValue() });
@@ -409,6 +434,7 @@ export class NgbCustomFilterableDropdownComponent {
   }
 
   onSelectNone(): void {
+    this.rangeAnchor = undefined;
     this.nextToggleState.set(this.SELECT);
     this._selectedSet.set(new Set([]));
     this.selectionChanged.next({ selection: this.getSelectionValue() });
@@ -440,6 +466,7 @@ export class NgbCustomFilterableDropdownComponent {
   }
 
   private selectMultiple(): void {
+    this.rangeAnchor = undefined;
     const currentSelected = new Set(this._selectedSet());
     this.filteredItems().forEach((item) => {
       if (!currentSelected.has(item.value)) {

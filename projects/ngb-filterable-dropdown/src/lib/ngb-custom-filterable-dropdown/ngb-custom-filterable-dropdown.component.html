@@ -97,7 +97,7 @@
               [ngbTooltip]="item | itemValue"
               [disableTooltip]="!tooltips()"
               [openDelay]="tooltipsOpenDelay()"
-              (click)="onItemSelect(item)"
+              (click)="onItemSelect(item, $event.shiftKey)"
               >
               <div class="item-row">
                 <div class="item-text-container">{{ item | itemValue }}</div>
