@@ -4,7 +4,7 @@ import { provideZonelessChangeDetection } from "@angular/core";
 import { ComponentFixture, TestBed } from "@angular/core/testing";
 import { ReactiveFormsModule } from "@angular/forms";
 import { NgbModule } from "@ng-bootstrap/ng-bootstrap";
-import { firstValueFrom, timer } from "rxjs";
+import { filter, firstValueFrom, timer } from "rxjs";
 import { NgbFilterableDropdownSelectionMode } from "../ngb-filterable-drop-down-selection-mode";
 import { NgbCustomFilterableDropdownComponent } from "./ngb-custom-filterable-dropdown.component";
 import { DropdownItem } from "../dropdown-item";
@@ -466,6 +466,13 @@ describe("NgbCustomFilterableDropdownComponent", () => {
         );
       });
 
+      it("should still select only one item on Shift+click", () => {
+        component.onItemSelect(toItem("foo"));
+        component.onItemSelect(toItem("baz"), true);
+
+        expect(component.getSelectionValue()).toEqual("baz");
+      });
+
       it("should not emit selectionChanged when clicking already-selected item", async () => {
         const item = items[0];
         fixture.componentRef.setInput("selection", item);
@@ -486,6 +493,60 @@ describe("NgbCustomFilterableDropdownComponent", () => {
           NgbFilterableDropdownSelectionMode.MultiSelectWithSelectAllSelectNone
         );
         await fixture.whenStable();
+      });
+
+      it("should select the whole range on Shift+click and emit once", async () => {
+        component.dropdown.open();
+        await fixture.whenStable();
+        const buttons = fixture.nativeElement.querySelectorAll(".virtual-scroll-item button");
+        buttons[0].click();
+        const changed = spyOn(component.selectionChanged, "next");
+
+        buttons[2].dispatchEvent(new MouseEvent("click", { shiftKey: true, bubbles: true }));
+
+        expect(changed).toHaveBeenCalledOnceWith({ selection: items });
+        expect(component.nextToggleState()).toBe(component.DESELECT);
+      });
+
+      it("should select a reversed range of matching items and preserve other selections", async () => {
+        fixture.componentRef.setInput("items", ["a1", "hidden", { value: "a2" }, "a3", "other"]);
+        fixture.componentRef.setInput("selection", ["other"]);
+        component.searchInput.setValue("a");
+        await fixture.whenStable();
+
+        component.onItemSelect(toItem("a3"));
+        component.onItemSelect(toItem("a1"), true);
+
+        expect(component.getSelectionValue()).toEqual(["other", "a3", "a1", "a2"]);
+      });
+
+      it("should fall back to a normal click if the search hides the anchor", () => {
+        component.onItemSelect(toItem("foo"));
+        component.searchInput.setValue("ba");
+        component.onItemSelect(toItem("baz"), true);
+
+        expect(component.getSelectionValue()).toEqual(["foo", "baz"]);
+      });
+
+      it("should start a new range after clearing the selection", () => {
+        component.onItemSelect(toItem("foo"));
+        component.onSelectNone();
+        component.onItemSelect(toItem("baz"), true);
+        expect(component.getSelectionValue()).toEqual(["baz"]);
+
+        component.onItemSelect(toItem("foo"), true);
+        expect(component.getSelectionValue()).toEqual(["baz", "foo", "bar"]);
+      });
+
+      it("should not emit again for an already selected range", () => {
+        component.onItemSelect(toItem("foo"));
+        component.onItemSelect(toItem("baz"), true);
+        const changed = spyOn(component.selectionChanged, "next");
+
+        component.onItemSelect(toItem("bar"), true);
+
+        expect(changed).not.toHaveBeenCalled();
+        expect(component.getSelectionValue()).toEqual(items);
       });
 
       it("should add item to selected items if not selected", async () => {
@@ -527,6 +588,35 @@ describe("NgbCustomFilterableDropdownComponent", () => {
         );
       });
     });
+  });
+
+  it("should include offscreen items after scrolling past the first click", async () => {
+    const values = Array.from({ length: 150 }, (_, i) => `Item ${i}`);
+    fixture.componentRef.setInput("items", values);
+    fixture.componentRef.setInput("selectionMode", NgbFilterableDropdownSelectionMode.MultiSelect);
+    component.dropdown.open();
+    await fixture.whenStable();
+
+    const buttons = (): HTMLButtonElement[] =>
+      Array.from(fixture.nativeElement.querySelectorAll(".virtual-scroll-item button"));
+    buttons()[0].click();
+    const scrolled = firstValueFrom(component.viewport.renderedRangeStream.pipe(
+      filter(({ start, end }) => start > 0 && start <= 100 && end > 100)
+    ));
+    component.viewport.scrollToIndex(100);
+    await scrolled;
+    await fixture.whenStable();
+
+    fixture.detectChanges();
+    const rendered = buttons();
+    const label = (button: HTMLButtonElement) =>
+      button.querySelector(".item-text-container").textContent.trim();
+    expect(rendered.map(label)).not.toContain("Item 0");
+    expect(rendered.map(label)).toContain("Item 100");
+    const target = rendered.find(button => label(button) === "Item 100");
+    target.dispatchEvent(new MouseEvent("click", { shiftKey: true, bubbles: true }));
+
+    expect(component.getSelectionValue()).toEqual(values.slice(0, 101));
   });
 
   describe("onOpenChange", () => {
