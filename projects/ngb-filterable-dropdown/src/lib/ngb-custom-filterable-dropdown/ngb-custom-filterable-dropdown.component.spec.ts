@@ -4,7 +4,7 @@ import { provideZonelessChangeDetection } from "@angular/core";
 import { ComponentFixture, TestBed } from "@angular/core/testing";
 import { ReactiveFormsModule } from "@angular/forms";
 import { NgbModule } from "@ng-bootstrap/ng-bootstrap";
-import { firstValueFrom, timer } from "rxjs";
+import { filter, firstValueFrom, timer } from "rxjs";
 import { NgbFilterableDropdownSelectionMode } from "../ngb-filterable-drop-down-selection-mode";
 import { NgbCustomFilterableDropdownComponent } from "./ngb-custom-filterable-dropdown.component";
 import { DropdownItem } from "../dropdown-item";
@@ -588,6 +588,35 @@ describe("NgbCustomFilterableDropdownComponent", () => {
         );
       });
     });
+  });
+
+  it("should include offscreen items after scrolling past the first click", async () => {
+    const values = Array.from({ length: 150 }, (_, i) => `Item ${i}`);
+    fixture.componentRef.setInput("items", values);
+    fixture.componentRef.setInput("selectionMode", NgbFilterableDropdownSelectionMode.MultiSelect);
+    component.dropdown.open();
+    await fixture.whenStable();
+
+    const buttons = (): HTMLButtonElement[] =>
+      Array.from(fixture.nativeElement.querySelectorAll(".virtual-scroll-item button"));
+    buttons()[0].click();
+    const scrolled = firstValueFrom(component.viewport.renderedRangeStream.pipe(
+      filter(({ start, end }) => start > 0 && start <= 100 && end > 100)
+    ));
+    component.viewport.scrollToIndex(100);
+    await scrolled;
+    await fixture.whenStable();
+
+    fixture.detectChanges();
+    const rendered = buttons();
+    const label = (button: HTMLButtonElement) =>
+      button.querySelector(".item-text-container").textContent.trim();
+    expect(rendered.map(label)).not.toContain("Item 0");
+    expect(rendered.map(label)).toContain("Item 100");
+    const target = rendered.find(button => label(button) === "Item 100");
+    target.dispatchEvent(new MouseEvent("click", { shiftKey: true, bubbles: true }));
+
+    expect(component.getSelectionValue()).toEqual(values.slice(0, 101));
   });
 
   describe("onOpenChange", () => {
