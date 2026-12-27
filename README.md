@@ -149,6 +149,8 @@ selectionMode: NgbFilterableDropdownSelectionMode =
   NgbFilterableDropdownSelectionMode.SingleSelect;
 ```
 
+In any multi-select mode, click an item to select it, then hold **Shift** and click another item to add the entire range in either direction. The range includes only items that match the current search and keeps your other selections. Closing the dropdown clears the starting point.
+
 ### Create New Items
 
 You can specify whether or not to allow new items to be created. By default, the component does not allow new items to be created.
