@@ -466,6 +466,13 @@ describe("NgbCustomFilterableDropdownComponent", () => {
         );
       });
 
+      it("should still select a single item with Shift held", () => {
+        component.onItemSelect(toItem("foo"));
+        component.onItemSelect(toItem("baz"), true);
+
+        expect(component.getSelectionValue()).toBe("baz");
+      });
+
       it("should not emit selectionChanged when clicking already-selected item", async () => {
         const item = items[0];
         fixture.componentRef.setInput("selection", item);
@@ -486,6 +493,77 @@ describe("NgbCustomFilterableDropdownComponent", () => {
           NgbFilterableDropdownSelectionMode.MultiSelectWithSelectAllSelectNone
         );
         await fixture.whenStable();
+      });
+
+      it("should select a range with Shift+Click and emit once", async () => {
+        component.dropdown.open();
+        await fixture.whenStable();
+        const buttons = fixture.nativeElement.querySelectorAll(
+          ".virtual-scroll-item button"
+        );
+        buttons[0].click();
+        const changed = spyOn(component.selectionChanged, "next");
+
+        buttons[2].dispatchEvent(
+          new MouseEvent("click", { shiftKey: true, bubbles: true })
+        );
+        component.dropdown.close();
+
+        expect(changed).toHaveBeenCalledOnceWith({ selection: items });
+        expect(component.nextToggleState()).toBe(component.DESELECT);
+      });
+
+      it("should add a backward range in the filtered list and keep other selections", async () => {
+        fixture.componentRef.setInput("items", [
+          "red",
+          "blue",
+          { value: "green", badge: { text: "new" } },
+          "black",
+          "grey",
+        ]);
+        fixture.componentRef.setInput("selection", ["blue"]);
+        component.searchInput.setValue("re");
+        await fixture.whenStable();
+
+        component.onItemSelect(toItem("grey"));
+        component.onItemSelect(toItem("red"), true);
+
+        expect(component.getSelectionValue()).toEqual(["blue", "grey", "red", "green"]);
+      });
+
+      it("should not emit when the whole range is already selected", () => {
+        component.onItemSelect(toItem("foo"));
+        component.onItemSelect(toItem("baz"), true);
+        const changed = spyOn(component.selectionChanged, "next");
+
+        component.onItemSelect(toItem("bar"), true);
+
+        expect(changed).not.toHaveBeenCalled();
+        expect(component.getSelectionValue()).toEqual(items);
+      });
+
+      it("should handle Shift+Click as a regular click if the starting item is filtered out", () => {
+        component.onItemSelect(toItem("foo"));
+        component.searchInput.setValue("ba");
+        component.onItemSelect(toItem("baz"), true);
+
+        expect(component.getSelectionValue()).toEqual(["foo", "baz"]);
+      });
+
+      it("should reset the starting item after a bulk selection", () => {
+        component.onItemSelect(toItem("foo"));
+        component.onSelectAll();
+        component.onItemSelect(toItem("baz"), true);
+
+        expect(component.getSelectionValue()).toEqual(["foo", "bar"]);
+      });
+
+      it("should start a new range after closing the dropdown", () => {
+        component.onItemSelect(toItem("foo"));
+        component.onOpenChange(false);
+        component.onItemSelect(toItem("baz"), true);
+
+        expect(component.getSelectionValue()).toEqual(["foo", "baz"]);
       });
 
       it("should add item to selected items if not selected", async () => {
